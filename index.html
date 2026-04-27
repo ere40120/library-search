@@ -1,0 +1,512 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+  <title>전자도서관 통합 검색</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Noto Sans KR', 'Segoe UI', sans-serif;
+      background: #f0f2f5;
+      color: #1a1a2e;
+      min-height: 100vh;
+    }
+
+    /* 헤더 */
+    .header {
+      background: linear-gradient(135deg, #1565c0, #1976d2);
+      color: white;
+      padding: 22px 20px 18px;
+      text-align: center;
+    }
+    .header h1 { font-size: 20px; font-weight: 700; letter-spacing: -0.3px; }
+    .header p { font-size: 13px; opacity: 0.82; margin-top: 5px; }
+
+    /* 검색창 */
+    .search-section {
+      background: white;
+      padding: 14px 16px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.09);
+      position: sticky;
+      top: 0;
+      z-index: 100;
+    }
+    .search-row { display: flex; gap: 8px; }
+    .search-input {
+      flex: 1;
+      padding: 13px 16px;
+      border: 2px solid #e0e0e0;
+      border-radius: 10px;
+      font-size: 16px;
+      outline: none;
+      transition: border-color 0.2s;
+      min-width: 0;
+    }
+    .search-input:focus { border-color: #1976d2; }
+    .search-btn {
+      padding: 13px 20px;
+      background: #1976d2;
+      color: white;
+      border: none;
+      border-radius: 10px;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s, transform 0.1s;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .search-btn:hover { background: #1565c0; }
+    .search-btn:active { background: #0d47a1; transform: scale(0.97); }
+
+    /* 컨트롤 */
+    .controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 16px 6px;
+      flex-wrap: wrap;
+    }
+    .ctrl-btn {
+      padding: 6px 14px;
+      border: 1px solid #ccc;
+      border-radius: 16px;
+      background: white;
+      font-size: 13px;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .ctrl-btn:hover { background: #f0f4ff; border-color: #1976d2; color: #1976d2; }
+    .count-badge {
+      margin-left: auto;
+      background: #1976d2;
+      color: white;
+      padding: 5px 12px;
+      border-radius: 12px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    /* 안내 */
+    .notice {
+      margin: 4px 16px 10px;
+      padding: 10px 14px;
+      background: #fff8e1;
+      border-left: 3px solid #ffa000;
+      border-radius: 0 6px 6px 0;
+      font-size: 12px;
+      color: #5d4037;
+      line-height: 1.6;
+    }
+
+    /* 그룹 카드 */
+    .groups { padding: 0 0 24px; }
+
+    .group-card {
+      background: white;
+      margin: 8px 16px;
+      border-radius: 12px;
+      overflow: hidden;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.07);
+    }
+
+    .group-header {
+      display: flex;
+      align-items: center;
+      padding: 12px 14px;
+      cursor: pointer;
+      user-select: none;
+      gap: 8px;
+      border-bottom: 1px solid #f0f0f0;
+      background: #fafafa;
+    }
+    .group-icon { font-size: 16px; flex-shrink: 0; }
+    .group-title { font-size: 14px; font-weight: 700; color: #1a1a2e; flex: 1; }
+    .group-meta { font-size: 12px; color: #aaa; flex-shrink: 0; }
+    .group-action-btn {
+      padding: 3px 9px;
+      border: 1px solid #1976d2;
+      border-radius: 10px;
+      background: transparent;
+      color: #1976d2;
+      font-size: 11px;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .group-action-btn.desel {
+      border-color: #bbb;
+      color: #999;
+    }
+    .group-chevron {
+      font-size: 11px;
+      color: #bbb;
+      transition: transform 0.2s;
+      flex-shrink: 0;
+    }
+    .group-card.collapsed .group-chevron { transform: rotate(-90deg); }
+
+    .lib-list.hidden { display: none; }
+
+    .lib-item {
+      display: flex;
+      align-items: center;
+      padding: 10px 16px;
+      border-bottom: 1px solid #f5f5f5;
+      gap: 12px;
+      cursor: pointer;
+      transition: background 0.1s;
+    }
+    .lib-item:last-child { border-bottom: none; }
+    .lib-item:hover { background: #f8f9ff; }
+    .lib-item:active { background: #eef2ff; }
+
+    .lib-checkbox {
+      width: 19px;
+      height: 19px;
+      cursor: pointer;
+      accent-color: #1976d2;
+      flex-shrink: 0;
+    }
+    .lib-label {
+      font-size: 14px;
+      color: #444;
+      flex: 1;
+      cursor: pointer;
+      line-height: 1.4;
+    }
+    .lib-item.is-checked .lib-label {
+      color: #1976d2;
+      font-weight: 500;
+    }
+
+    /* 팝업 차단 시 대체 링크 */
+    .result-section {
+      display: none;
+      margin: 8px 16px;
+      background: white;
+      border-radius: 12px;
+      overflow: hidden;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.07);
+    }
+    .result-section.show { display: block; }
+    .result-header {
+      padding: 12px 16px;
+      background: #e8f5e9;
+      font-size: 13px;
+      font-weight: 600;
+      color: #2e7d32;
+      border-bottom: 1px solid #c8e6c9;
+    }
+    .result-links { padding: 8px 0; }
+    .result-link {
+      display: block;
+      padding: 9px 16px;
+      font-size: 13px;
+      color: #1976d2;
+      text-decoration: none;
+      border-bottom: 1px solid #f5f5f5;
+    }
+    .result-link:last-child { border-bottom: none; }
+    .result-link:hover { background: #f8f9ff; }
+
+    /* 하단 */
+    .footer {
+      padding: 16px;
+      text-align: center;
+      font-size: 12px;
+      color: #bbb;
+    }
+
+    @media (max-width: 400px) {
+      .search-btn { padding: 13px 14px; font-size: 14px; }
+      .group-card { margin: 8px 10px; }
+      .controls { padding: 10px 10px 6px; }
+    }
+  </style>
+</head>
+<body>
+
+<div class="header">
+  <h1>📚 전자도서관 통합 검색</h1>
+  <p>원하는 전자도서관을 선택하고 한번에 검색하세요</p>
+</div>
+
+<div class="search-section">
+  <div class="search-row">
+    <input type="search" class="search-input" id="searchInput"
+           placeholder="책 제목, 저자명 입력..."
+           autocomplete="off" autocorrect="off" autocapitalize="off"
+           onkeydown="if(event.key==='Enter') doSearch()" />
+    <button class="search-btn" onclick="doSearch()">🔍 검색</button>
+  </div>
+</div>
+
+<div class="controls">
+  <button class="ctrl-btn" onclick="setAll(true)">전체 선택</button>
+  <button class="ctrl-btn" onclick="setAll(false)">전체 해제</button>
+  <span class="count-badge" id="countBadge">─</span>
+</div>
+
+<div class="notice">
+  💡 <strong>팝업 허용 필요:</strong> 검색 버튼을 누른 뒤 주소창 옆 팝업 차단 아이콘을 클릭해 <strong>허용</strong>으로 변경해주세요.<br>
+  iOS Safari: 설정 → Safari → 팝업 차단 끄기
+</div>
+
+<div class="result-section" id="resultSection">
+  <div class="result-header">📋 팝업이 차단된 경우 아래 링크를 직접 클릭하세요</div>
+  <div class="result-links" id="resultLinks"></div>
+</div>
+
+<div class="groups" id="groupsContainer"></div>
+
+<div class="footer" id="footer"></div>
+
+<script>
+const libraryGroups = [
+  {
+    name: "전국 기관",
+    icon: "🏛️",
+    libs: [
+      {
+        name: "국회도서관",
+        url: kw => `https://ebook.nanet.go.kr/contents/search?searchOpt=0&keyword=${encodeURIComponent(kw)}`
+      },
+      {
+        name: "국립중앙도서관",
+        url: kw => `https://www.nl.go.kr/NL/contents/search.do?resultType=&pageNum=1&pageSize=&order=&sort=&srchTarget=&kwd=${encodeURIComponent(kw)}&systemType=%EC%98%A8%EB%9D%BC%EC%9D%B8%EC%9E%90%EB%A3%8C&lnbTypeName=&category=&hanjaFlag=&reSrchFlag=&lnbCategory=&licYn=N&kdcName1s=&manageName=&langName=&ipubYear=&pubyearName=&seShelfCode=&detailSearch=&seriesName=&mediaCode=&offerDbcode2s=&f1=&v1=&f2=&v2=&f3=&v3=&f4=&v4=&and1=&and2=&and3=&and4=&and5=&and6=&and7=&and8=&and9=&and10=&and11=&and12=&isbnOp=&isbnCode=&guCode2=&guCode3=&guCode4=&guCode5=&guCode6=&guCode7=&guCode8=&guCode11=&gu2=&gu7=&gu8=&gu9=&gu10=&gu12=&gu13=&gu20=&gu14=&gu15=&gu16=&subject=&sYear=&eYear=&sRegDate=&eRegDate=&typeCode=&acConNo=&acConNoSubject=&acConNoAll=&infoTxt=&siteUrl=&selIcon=list`
+      },
+      {
+        name: "국립어린이청소년도서관",
+        url: kw => `https://nlcy.go.kr/NLCY/contents/C61000000000.do?pageNum=1&pageSize=10&order=&sort=&srchTarget=total&category=&kwd=${encodeURIComponent(kw)}&systemType=%EC%98%A8%EB%9D%BC%EC%9D%B8%EC%9E%90%EB%A3%8C&hanjaFlag=&reSrchFlag=&facetLangName=&facetLicYn=N&facetKdcName=&facetPubYear=&facetPlaceInfoBr=&detailSearch=&seriesName=&mediaCode=&offerDbcode2s=&f1=&v1=&f2=&v2=&f3=&v3=&f4=&v4=&op1=&op2=&op3=&and10=&and11=&and12=&isbnOp=&isbnCode=&guCode2=&guCode3=&guCode4=&guCode5=&guCode6=&guCode7=&guCode8=&guCode11=&gu2=&gu7=&gu8=&gu9=&gu10=&gu12=&gu13=&gu14=&gu15=&gu16=&subject=&sYear=&eYear=&sRegDate=&eRegDate=&typeCode=&acConNo=&acConNoSubject=&infoTxt=&resultType=`
+      },
+      {
+        name: "국립장애인도서관",
+        url: kw => `https://www.nld.go.kr/home/searchResultSO.do?target=SJ&searchWd=${encodeURIComponent(kw)}&page=1&rowCnt=10&sort=SORT_PUBLISH_YEAR%2FDESC`
+      },
+      {
+        name: "법원도서관",
+        url: kw => `https://e-book.scourt.go.kr/contents/search?searchOpt=0&keyword=${encodeURIComponent(kw)}`
+      },
+      {
+        name: "경기도립도서관",
+        url: kw => `https://ebook.library.kr/search?=&keyword=${encodeURIComponent(kw)}&searchType=all&listType=list`
+      }
+    ]
+  },
+  {
+    name: "경기도",
+    icon: "🌿",
+    libs: [
+      { name: "경기도교육청", url: kw => `https://lib.goe.go.kr/elib/module/elib/search/index.do?com_code=&menu_idx=94&viewPage=1&type=&search_text=${encodeURIComponent(kw)}` },
+      { name: "성남시", url: kw => `https://vodbook.snlib.go.kr/elibrary-front/search/searchList.ink?schClst=all&schDvsn=000&orderByKey=&schTxt=${encodeURIComponent(kw)}` },
+      { name: "고양시", url: kw => `https://ebook.goyanglib.or.kr/elibrary-front/search/searchList.ink?schClst=all&schDvsn=000&orderByKey=&schTxt=${encodeURIComponent(kw)}` },
+      { name: "과천시", url: kw => `https://ebook.gclib.go.kr/elibrary-front/search/searchList.ink?schClst=all&schDvsn=000&orderByKey=&schTxt=${encodeURIComponent(kw)}` },
+      { name: "구리시", url: kw => `https://ebook.gurilib.go.kr:446/elibrary-front/search/searchList.ink?schClst=all&schDvsn=000&orderByKey=&schTxt=${encodeURIComponent(kw)}` },
+      { name: "군포시", url: kw => `https://ebook.gunpolib.go.kr:444/elibrary-front/search/searchList.ink?schClst=all&schDvsn=000&orderByKey=&schTxt=${encodeURIComponent(kw)}` },
+      { name: "부천시", url: kw => `https://ebook.bcl.go.kr:444/elibrary-front/search/searchList.ink?schClst=all&schDvsn=000&orderByKey=&schTxt=${encodeURIComponent(kw)}` },
+      { name: "수원시", url: kw => `https://ebook.suwonlib.go.kr/elibrary-front/search/searchList.ink?schClst=all&schDvsn=000&orderByKey=&schTxt=${encodeURIComponent(kw)}` },
+      { name: "안산시", url: kw => `https://ebook.ansan.go.kr/ebook/contents/search?keyword=${encodeURIComponent(kw)}` },
+      { name: "여주시", url: kw => `https://ebook.yjlib.go.kr/elibrary-front/search/searchList.ink?schClst=all&schDvsn=000&orderByKey=&schTxt=${encodeURIComponent(kw)}` },
+      { name: "용인시", url: kw => `https://ebook.yongin.go.kr/elibrary-front/search/searchList.ink?schClst=all&schDvsn=000&orderByKey=&schTxt=${encodeURIComponent(kw)}` },
+      { name: "의왕시", url: kw => `https://cyber.uwlib.or.kr/elibrary-front/search/searchList.ink?schClst=all&schDvsn=000&orderByKey=&schTxt=${encodeURIComponent(kw)}` },
+      { name: "파주시", url: kw => `https://lib2.paju.go.kr/elibrary-front/search/searchList.ink?schClst=all&schDvsn=000&orderByKey=&schTxt=${encodeURIComponent(kw)}` },
+      { name: "양주시", url: kw => `https://ebook.yangju.go.kr:444/elibrary-front/search/searchList.ink?schClst=all&schDvsn=000&orderByKey=&schTxt=${encodeURIComponent(kw)}` },
+      { name: "시흥시", url: kw => `https://ebook.shcitylib.or.kr/Kyobo_T3/Content/Content_Search.asp?total_search_keyword=${encodeURIComponent(kw)}&x=0&y=0` },
+      { name: "광명시", url: kw => `https://210.117.242.66:8189/search?keyword=${encodeURIComponent(kw)}` },
+      { name: "남양주시", url: kw => `https://ebook.nyj.go.kr/elibrary-front/search/searchList.ink?schClst=all&schDvsn=000&orderByKey=&schTxt=${encodeURIComponent(kw)}` },
+      { name: "의정부시", url: kw => `https://ebook.uilib.go.kr/elibrary-front/search/searchList.ink?schClst=all&schDvsn=000&orderByKey=&schTxt=${encodeURIComponent(kw)}` },
+      { name: "김포시", url: kw => `https://ebook.gimpo.go.kr/FxLibrary/product/list/?page=1&keyoption2=0&category=&searchoption=1&searchType=search&keyword=${encodeURIComponent(kw)}` },
+      { name: "하남시", url: kw => `https://ebook.hanamlib.go.kr/elibrary-front/search/searchList.ink?schClst=all&schDvsn=000&orderByKey=&schTxt=${encodeURIComponent(kw)}` },
+      { name: "평택시", url: kw => `https://ebook.ptlib.go.kr/elibrary-front/search/searchList.ink?schClst=all&schDvsn=000&orderByKey=&schTxt=${encodeURIComponent(kw)}` },
+      { name: "포천시", url: kw => `https://ebook.pocheon.go.kr/search/?srch_order=total&src_key=${encodeURIComponent(kw)}` }
+    ]
+  },
+  {
+    name: "서울",
+    icon: "🏙️",
+    libs: [
+      { name: "노원구", url: kw => `https://eb.nowonlib.kr/elibrary-front/search/searchList.ink?schClst=all&schDvsn=000&orderByKey=&schTxt=${encodeURIComponent(kw)}` },
+      { name: "구로구", url: kw => `https://ebook.guro.go.kr/elibrary-front/search/searchList.ink?schClst=all&schDvsn=000&orderByKey=&schTxt=${encodeURIComponent(kw)}` },
+      { name: "강북구", url: kw => `https://ebook.gblib.or.kr/elibrary-front/search/searchList.ink?schClst=all&schDvsn=000&orderByKey=&schTxt=${encodeURIComponent(kw)}` },
+      { name: "도봉구", url: kw => `https://elib.dobong.kr/Kyobo_T3/Content/Content_Search.asp?total_search_keyword=${encodeURIComponent(kw)}&x=0&y=0` },
+      { name: "강서구", url: kw => `https://ebook.gangseo.seoul.kr/search/?srch_order=total&src_key=${encodeURIComponent(kw)}` },
+      { name: "금천구", url: kw => `https://elib.geumcheonlib.seoul.kr/FxLibrary/product/list/?page=1&keyoption2=0&category=&searchoption=1&searchType=search&keyword=${encodeURIComponent(kw)}` },
+      { name: "동작구", url: kw => `https://ebook.dongjak.go.kr/elibrary-front/search/searchList.ink?schClst=all&schDvsn=000&orderByKey=&schTxt=${encodeURIComponent(kw)}` },
+      { name: "서초구", url: kw => `https://e-book.seocholib.or.kr/search?keyword=${encodeURIComponent(kw)}&searchType=all` },
+      { name: "강남구", url: kw => `https://ebook.gangnam.go.kr/elibbook/book_info.asp?strSearch=${encodeURIComponent(kw)}&search=title` },
+      { name: "송파구", url: kw => `https://ebook.splib.or.kr/search/?srch_order=total&src_key=${encodeURIComponent(kw)}` },
+      { name: "종로구", url: kw => `https://elib.jongno.go.kr/search/?srch_order=total&src_key=${encodeURIComponent(kw)}` },
+      { name: "중구", url: kw => `https://ebook.junggulib.or.kr/elibrary-front/search/searchList.ink?schClst=all&schDvsn=000&orderByKey=&schTxt=${encodeURIComponent(kw)}` }
+    ]
+  },
+  {
+    name: "인천",
+    icon: "🌊",
+    libs: [
+      { name: "인천시교육청", url: kw => `https://lib.ice.go.kr/elib/module/elib/search/index.do?menu_idx=49&viewPage=1&search_text=${encodeURIComponent(kw)}&rowCount=10` },
+      { name: "연수구", url: kw => `https://ebook.yspubliclib.go.kr:8443/search?keyword=${encodeURIComponent(kw)}` },
+      { name: "남동구", url: kw => `https://ebook.namdonglib.go.kr/ebookPlatform/search.do?searchKeyword=${encodeURIComponent(kw)}&searchOption=0` }
+    ]
+  }
+];
+
+// 체크 상태: checked[groupIdx][libIdx]
+const checked = libraryGroups.map(g => g.libs.map(() => true));
+
+function getSelectedLibs() {
+  const result = [];
+  libraryGroups.forEach((g, gi) => {
+    g.libs.forEach((lib, li) => {
+      if (checked[gi][li]) result.push({ name: lib.name, url: lib.url });
+    });
+  });
+  return result;
+}
+
+function getSelectedCount() {
+  return checked.flat().filter(Boolean).length;
+}
+
+function getTotalCount() {
+  return libraryGroups.reduce((s, g) => s + g.libs.length, 0);
+}
+
+function updateCount() {
+  const sel = getSelectedCount();
+  const total = getTotalCount();
+  document.getElementById('countBadge').textContent = `${sel} / ${total}개 선택`;
+}
+
+function setAll(val) {
+  libraryGroups.forEach((g, gi) => {
+    g.libs.forEach((lib, li) => {
+      checked[gi][li] = val;
+      syncCheckbox(gi, li);
+    });
+  });
+  updateCount();
+}
+
+function setGroup(gi, val) {
+  libraryGroups[gi].libs.forEach((lib, li) => {
+    checked[gi][li] = val;
+    syncCheckbox(gi, li);
+  });
+  updateCount();
+}
+
+function syncCheckbox(gi, li) {
+  const cb = document.querySelector(`input[data-gi="${gi}"][data-li="${li}"]`);
+  if (!cb) return;
+  cb.checked = checked[gi][li];
+  const item = cb.closest('.lib-item');
+  if (item) item.classList.toggle('is-checked', checked[gi][li]);
+}
+
+function doSearch() {
+  const kw = document.getElementById('searchInput').value.trim();
+  if (!kw) {
+    alert('검색어를 입력해주세요.');
+    return;
+  }
+
+  const selected = getSelectedLibs();
+  if (selected.length === 0) {
+    alert('검색할 도서관을 하나 이상 선택해주세요.');
+    return;
+  }
+
+  // 대체 링크 준비
+  const linksContainer = document.getElementById('resultLinks');
+  linksContainer.innerHTML = '';
+
+  let openedCount = 0;
+  selected.forEach(lib => {
+    const u = lib.url(kw);
+
+    // 대체 링크
+    const a = document.createElement('a');
+    a.href = u;
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+    a.className = 'result-link';
+    a.textContent = `↗ ${lib.name}`;
+    linksContainer.appendChild(a);
+
+    const w = window.open(u, '_blank');
+    if (w) openedCount++;
+  });
+
+  // 팝업이 하나도 안 열렸으면 대체 링크 섹션 표시
+  if (openedCount === 0) {
+    document.getElementById('resultSection').classList.add('show');
+    document.getElementById('resultSection').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  } else {
+    document.getElementById('resultSection').classList.remove('show');
+  }
+}
+
+function toggleGroup(card) {
+  card.classList.toggle('collapsed');
+  card.querySelector('.lib-list').classList.toggle('hidden');
+}
+
+function render() {
+  const container = document.getElementById('groupsContainer');
+  container.innerHTML = '';
+
+  libraryGroups.forEach((group, gi) => {
+    const card = document.createElement('div');
+    card.className = 'group-card';
+
+    const header = document.createElement('div');
+    header.className = 'group-header';
+    header.innerHTML = `
+      <span class="group-icon">${group.icon}</span>
+      <span class="group-title">${group.name}</span>
+      <span class="group-meta">${group.libs.length}개</span>
+      <button class="group-action-btn" onclick="event.stopPropagation(); setGroup(${gi}, true)">전체</button>
+      <button class="group-action-btn desel" onclick="event.stopPropagation(); setGroup(${gi}, false)">해제</button>
+      <span class="group-chevron">▼</span>
+    `;
+    header.addEventListener('click', () => toggleGroup(card));
+
+    const list = document.createElement('div');
+    list.className = 'lib-list';
+
+    group.libs.forEach((lib, li) => {
+      const item = document.createElement('div');
+      item.className = 'lib-item is-checked';
+
+      const cbId = `cb_${gi}_${li}`;
+      item.innerHTML = `
+        <input type="checkbox" class="lib-checkbox" id="${cbId}"
+               data-gi="${gi}" data-li="${li}" checked>
+        <label class="lib-label" for="${cbId}">${lib.name}</label>
+      `;
+
+      const cb = item.querySelector('input');
+      cb.addEventListener('change', () => {
+        checked[gi][li] = cb.checked;
+        item.classList.toggle('is-checked', cb.checked);
+        updateCount();
+      });
+
+      list.appendChild(item);
+    });
+
+    card.appendChild(header);
+    card.appendChild(list);
+    container.appendChild(card);
+  });
+
+  document.getElementById('footer').textContent = `총 ${getTotalCount()}개 전자도서관`;
+  updateCount();
+}
+
+render();
+</script>
+
+</body>
+</html>
